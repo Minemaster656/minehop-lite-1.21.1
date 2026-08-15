@@ -16,7 +16,6 @@ import net.minecraft.registry.entry.RegistryEntry;
 import net.minecraft.registry.tag.DamageTypeTags;
 import net.minecraft.registry.tag.EntityTypeTags;
 import net.minecraft.server.network.ServerPlayerEntity;
-import net.minecraft.server.world.ServerWorld;
 import net.minecraft.sound.SoundEvent;
 import net.minecraft.stat.Stats;
 import net.minecraft.util.math.BlockPos;
@@ -65,7 +64,7 @@ public abstract class LivingEntityMixin extends Entity {
     @Shadow public abstract boolean isDead();
 
     @Shadow public abstract boolean isSleeping();
-    @Shadow public abstract boolean isGliding();
+    @Shadow public abstract boolean isFallFlying();
     @Shadow public abstract void wakeUp();
 
     @Shadow protected int despawnCounter;
@@ -79,7 +78,7 @@ public abstract class LivingEntityMixin extends Entity {
     @Shadow @Final public LimbAnimator limbAnimator;
     @Shadow protected float lastDamageTaken;
 
-    @Shadow protected abstract void applyDamage(ServerWorld world, DamageSource source, float amount);
+    @Shadow protected abstract void applyDamage(DamageSource source, float amount);
 
     @Shadow public int maxHurtTime;
     @Shadow public int hurtTime;
@@ -97,7 +96,7 @@ public abstract class LivingEntityMixin extends Entity {
 
     @Shadow public abstract void tiltScreen(double deltaX, double deltaZ);
 
-    @Shadow protected abstract boolean tryUseDeathProtector(DamageSource source);
+    @Shadow protected abstract boolean tryUseTotem(DamageSource source);
 
     @Shadow @Nullable protected abstract SoundEvent getDeathSound();
 
@@ -109,7 +108,7 @@ public abstract class LivingEntityMixin extends Entity {
 
     @Shadow protected abstract void playHurtSound(DamageSource source);
 
-    @Shadow public abstract boolean isInvulnerableTo(ServerWorld world, DamageSource source);
+    @Shadow public abstract boolean isInvulnerableTo(DamageSource source);
     @Shadow @Nullable private DamageSource lastDamageSource;
     @Shadow private long lastDamageTime;
     private boolean wasOnGround;
@@ -124,14 +123,14 @@ public abstract class LivingEntityMixin extends Entity {
     }
 
     @Inject(method = "damage", at = @At("HEAD"), cancellable = true)
-    public void onDamage(ServerWorld world, DamageSource source, float amount, CallbackInfoReturnable<Boolean> cir) {
+    public void onDamage(DamageSource source, float amount, CallbackInfoReturnable<Boolean> cir) {
         MinehopConfig config = ConfigWrapper.config;
 
         if (source.isOf(DamageTypes.FALL) && !config.fall_damage) {
             cir.cancel();
         }
         else {
-            if (this.isInvulnerableTo(world, source)) {
+            if (this.isInvulnerableTo(source)) {
                 cir.setReturnValue(false);
             } else if (this.getWorld().isClient) {
                 cir.setReturnValue(false);
@@ -173,13 +172,13 @@ public abstract class LivingEntityMixin extends Entity {
                         cir.setReturnValue(false);
                     }
 
-                    this.applyDamage(world, source, amount - this.lastDamageTaken);
+                    this.applyDamage(source, amount - this.lastDamageTaken);
                     this.lastDamageTaken = amount;
                     bl2 = false;
                 } else {
                     this.lastDamageTaken = amount;
                     this.timeUntilRegen = 20;
-                    this.applyDamage(world, source, amount);
+                    this.applyDamage(source, amount);
                     this.maxHurtTime = 10;
                     this.hurtTime = this.maxHurtTime;
                 }
@@ -242,7 +241,7 @@ public abstract class LivingEntityMixin extends Entity {
                 }
 
                 if (this.isDead()) {
-                    if (!this.tryUseDeathProtector(source)) {
+                    if (!this.tryUseTotem(source)) {
                         SoundEvent soundEvent = this.getDeathSound();
                         if (bl2 && soundEvent != null) {
                             this.playSound(soundEvent, this.getSoundVolume(), this.getSoundPitch());
@@ -298,7 +297,7 @@ public abstract class LivingEntityMixin extends Entity {
         if (!this.canMoveVoluntarily() && !this.isLogicalSideForUpdatingMovement()) { return; }
 
         //Cancel override if not in plain walking state.
-        if (this.isTouchingWater() || this.isInLava() || this.isGliding()) { return; }
+        if (this.isTouchingWater() || this.isInLava() || this.isFallFlying()) { return; }
 
         //I don't have a better clue how to do this atm.
         LivingEntity self = (LivingEntity) this.getWorld().getEntityById(this.getId());
